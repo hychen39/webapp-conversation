@@ -3,7 +3,6 @@ import {
   useCallback,
   useState,
 } from 'react'
-import { useParams } from 'next/navigation'
 import produce from 'immer'
 import { v4 as uuid4 } from 'uuid'
 import { useTranslation } from 'react-i18next'
@@ -12,6 +11,7 @@ import type { FileEntity, FileUpload, FileUploadConfigResponse } from './types'
 import { useFileStore } from './store'
 import {
   fileUpload,
+  getFileNameFromUrl,
   getSupportFileType,
   isAllowedFileExtension,
 } from './utils'
@@ -27,8 +27,24 @@ import { useToastContext } from '@/app/components/base/toast'
 import { TransferMethod } from '@/types/app'
 import { formatFileSize } from '@/utils/format'
 
-const uploadRemoteFileInfo = () => {
-  console.log('TODO')
+const loadRemoteFileInfo = async (url: string) => {
+  const fileUrl = new URL(url)
+  if (!['http:', 'https:'].includes(fileUrl.protocol) || fileUrl.username || fileUrl.password)
+    throw new Error('Invalid file URL')
+
+  const response = await fetch(fileUrl, { method: 'HEAD', credentials: 'omit' })
+  const contentLength = response.headers.get('content-length')
+  const size = Number(contentLength)
+  if (!response.ok || !contentLength || !Number.isSafeInteger(size) || size < 0)
+    throw new Error('Unable to verify remote file size')
+
+  const resolvedUrl = new URL(response.url || fileUrl.href)
+  return {
+    name: decodeURIComponent(getFileNameFromUrl(resolvedUrl.pathname)),
+    mimeType: response.headers.get('content-type')?.split(';')[0].trim() ?? '',
+    size,
+    url: fileUrl.href,
+  }
 }
 
 export const useFileSizeLimit = (fileUploadConfig?: FileUploadConfigResponse) => {
@@ -51,7 +67,6 @@ export const useFile = (fileConfig: FileUpload) => {
   const { t } = useTranslation()
   const { notify } = useToastContext()
   const fileStore = useFileStore()
-  const params = useParams()
   const { imgSizeLimit, docSizeLimit, audioSizeLimit, videoSizeLimit } = useFileSizeLimit(fileConfig.fileUploadConfig)
 
   const checkSizeLimit = useCallback((fileType: string, fileSize: number) => {
@@ -218,19 +233,21 @@ export const useFile = (fileConfig: FileUpload) => {
     handleAddFile(uploadingFile)
     startProgressTimer(uploadingFile.id)
 
-    uploadRemoteFileInfo(url, !!params.token).then((res) => {
-      const newFile = {
-        ...uploadingFile,
-        type: res.mime_type,
-        size: res.size,
-        progress: 100,
-        supportFileType: getSupportFileType(res.name, res.mime_type, allowedFileTypes?.includes(SupportUploadFileTypes.custom)),
-        uploadedId: res.id,
-        url: res.url,
-      }
-      if (!isAllowedFileExtension(res.name, res.mime_type, fileConfig.allowed_file_types || [], fileConfig.allowed_file_extensions || [])) {
+    loadRemoteFileInfo(url).then(({ name, mimeType, size, url }) => {
+      if (!isAllowedFileExtension(name, mimeType, allowedFileTypes || [], fileConfig.allowed_file_extensions || [])) {
         notify({ type: 'error', message: t('common.fileUploader.fileExtensionNotSupport') })
         handleRemoveFile(uploadingFile.id)
+        return
+      }
+
+      const newFile = {
+        ...uploadingFile,
+        name: name || uploadingFile.name,
+        type: mimeType,
+        size,
+        progress: 100,
+        supportFileType: getSupportFileType(name, mimeType, allowedFileTypes?.includes(SupportUploadFileTypes.custom)),
+        url,
       }
       if (!checkSizeLimit(newFile.supportFileType, newFile.size)) { handleRemoveFile(uploadingFile.id) }
       else { handleUpdateFile(newFile) }
@@ -238,7 +255,7 @@ export const useFile = (fileConfig: FileUpload) => {
       notify({ type: 'error', message: t('common.fileUploader.pasteFileLinkInvalid') })
       handleRemoveFile(uploadingFile.id)
     })
-  }, [checkSizeLimit, handleAddFile, handleUpdateFile, notify, t, handleRemoveFile, fileConfig?.allowed_file_types, fileConfig.allowed_file_extensions, startProgressTimer, params.token])
+  }, [checkSizeLimit, handleAddFile, handleUpdateFile, notify, t, handleRemoveFile, fileConfig.allowed_file_types, fileConfig.allowed_file_extensions, startProgressTimer])
 
   const handleLoadFileFromLinkSuccess = useCallback(noop, [])
 
@@ -302,7 +319,7 @@ export const useFile = (fileConfig: FileUpload) => {
       false,
     )
     reader.readAsDataURL(file)
-  }, [checkSizeLimit, notify, t, handleAddFile, handleUpdateFile, params.token, fileConfig?.allowed_file_types, fileConfig?.allowed_file_extensions])
+  }, [checkSizeLimit, notify, t, handleAddFile, handleUpdateFile, fileConfig.allowed_file_types, fileConfig.allowed_file_extensions])
 
   const handleClipboardPasteFile = useCallback((e: ClipboardEvent<HTMLTextAreaElement>) => {
     const file = e.clipboardData?.files[0]

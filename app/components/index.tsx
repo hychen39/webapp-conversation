@@ -1,13 +1,14 @@
 'use client'
 import type { FC } from 'react'
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import produce, { setAutoFreeze } from 'immer'
 import { useBoolean, useGetState } from 'ahooks'
 import useConversation from '@/hooks/use-conversation'
+import type { AnalysisInputs } from '@/app/components/analysis-panel'
+import AnalysisPanel from '@/app/components/analysis-panel'
 import Toast from '@/app/components/base/toast'
 import Sidebar from '@/app/components/sidebar'
-import ConfigSence from '@/app/components/config-scence'
 import Header from '@/app/components/header'
 import { fetchAppParams, fetchChatList, fetchConversations, generationConversationName, sendChatMessage, updateFeedback } from '@/service'
 import type { ChatItem, ConversationItem, Feedbacktype, PromptConfig, VisionFile, VisionSettings } from '@/types/app'
@@ -27,6 +28,11 @@ export interface IMainProps {
   params: any
 }
 
+const readAnalysisInputs = (inputs: ConversationItem['inputs'] | undefined): AnalysisInputs => ({
+  faulty_code: typeof inputs?.faulty_code === 'string' ? inputs.faulty_code : '',
+  error_message: typeof inputs?.error_message === 'string' ? inputs.error_message : '',
+})
+
 const Main: FC<IMainProps> = () => {
   const { t } = useTranslation()
   const media = useBreakpoints()
@@ -40,7 +46,7 @@ const Main: FC<IMainProps> = () => {
   const [isUnknownReason, setIsUnknownReason] = useState<boolean>(false)
   const [promptConfig, setPromptConfig] = useState<PromptConfig | null>(null)
   const [inited, setInited] = useState<boolean>(false)
-  // in mobile, show sidebar by click button
+  const [analysisInputs, setAnalysisInputs] = useState<AnalysisInputs>(() => readAnalysisInputs(null))
   const [isShowSidebar, { setTrue: showSidebar, setFalse: hideSidebar }] = useBoolean(false)
   const [visionConfig, setVisionConfig] = useState<VisionSettings | undefined>({
     enabled: false,
@@ -76,29 +82,12 @@ const Main: FC<IMainProps> = () => {
     currConversationInfo,
     currInputs,
     newConversationInputs,
-    resetNewConversationInputs,
     setCurrInputs,
     setNewConversationInfo,
     setExistConversationInfo,
   } = useConversation()
 
-  const [conversationIdChangeBecauseOfNew, setConversationIdChangeBecauseOfNew, getConversationIdChangeBecauseOfNew] = useGetState(false)
-  const [isChatStarted, { setTrue: setChatStarted, setFalse: setChatNotStarted }] = useBoolean(false)
-  const handleStartChat = (inputs: Record<string, any>) => {
-    createNewChat()
-    setConversationIdChangeBecauseOfNew(true)
-    setCurrInputs(inputs)
-    setChatStarted()
-    // parse variables in introduction
-    setChatList(generateNewChatListWithOpenStatement('', inputs))
-  }
-  const hasSetInputs = (() => {
-    if (!isNewConversation) { return true }
-
-    return isChatStarted
-  })()
-
-  const conversationName = currConversationInfo?.name || t('app.chat.newChatDefaultName') as string
+  const [conversationIdChangeBecauseOfNew, setConversationIdChangeBecauseOfNew] = useState(false)
   const conversationIntroduction = currConversationInfo?.introduction || ''
   const suggestedQuestions = currConversationInfo?.suggested_questions || []
 
@@ -127,6 +116,8 @@ const Main: FC<IMainProps> = () => {
     // update chat list of current conversation
     if (!isNewConversation && !conversationIdChangeBecauseOfNew && !isResponding) {
       fetchChatList(currConversationId).then((res: any) => {
+        if (getCurrConversationId() !== currConversationId) { return }
+
         const { data } = res
         const newChatList: ChatItem[] = generateNewChatListWithOpenStatement(notSyncToStateIntroduction, notSyncToStateInputs)
 
@@ -151,18 +142,22 @@ const Main: FC<IMainProps> = () => {
       })
     }
 
-    if (isNewConversation && isChatStarted) { setChatList(generateNewChatListWithOpenStatement()) }
+    if (isNewConversation) { setChatList(generateNewChatListWithOpenStatement('', analysisInputs)) }
   }
   useEffect(handleConversationSwitch, [currConversationId, inited])
 
   const handleConversationIdChange = (id: string) => {
-    if (id === '-1') {
-      createNewChat()
-      setConversationIdChangeBecauseOfNew(true)
+    if (isResponding) {
+      notify({ type: 'info', message: t('app.errorMessage.waitForResponse') })
+      return
     }
-    else {
-      setConversationIdChangeBecauseOfNew(false)
+    if (id === currConversationId) {
+      hideSidebar()
+      return
     }
+    if (id !== '-1') { setAnalysisInputs(readAnalysisInputs(conversationList.find(item => item.id === id)?.inputs)) }
+    setConversationIdChangeBecauseOfNew(false)
+    setChatList([])
     // trigger handleConversationSwitch
     setCurrConversationId(id, APP_ID)
     hideSidebar()
@@ -172,35 +167,6 @@ const Main: FC<IMainProps> = () => {
   * chat info. chat is under conversation.
   */
   const [chatList, setChatList, getChatList] = useGetState<ChatItem[]>([])
-  const chatListDomRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    // scroll to bottom with page-level scrolling
-    if (chatListDomRef.current) {
-      setTimeout(() => {
-        chatListDomRef.current?.scrollIntoView({
-          behavior: 'auto',
-          block: 'end',
-        })
-      }, 50)
-    }
-  }, [chatList, currConversationId])
-  // user can not edit inputs if user had send message
-  const canEditInputs = !chatList.some(item => item.isAnswer === false) && isNewConversation
-  const createNewChat = () => {
-    // if new chat is already exist, do not create new chat
-    if (conversationList.some(item => item.id === '-1')) { return }
-
-    setConversationList(produce(conversationList, (draft) => {
-      draft.unshift({
-        id: '-1',
-        name: t('app.chat.newChatDefaultName'),
-        inputs: newConversationInputs,
-        introduction: conversationIntroduction,
-        suggested_questions: suggestedQuestions,
-      })
-    }))
-  }
-
   // sometime introduction is not applied to state
   const generateNewChatListWithOpenStatement = (introduction?: string, inputs?: Record<string, any> | null) => {
     let calculatedIntroduction = introduction || conversationIntroduction || ''
@@ -230,7 +196,7 @@ const Main: FC<IMainProps> = () => {
       try {
         const [conversationData, appParams] = await Promise.all([fetchConversations(), fetchAppParams()])
         // handle current conversation id
-        const { data: conversations, error } = conversationData as { data: ConversationItem[], error: string }
+        const { data: conversations, error } = conversationData
         if (error) {
           Toast.notify({ type: 'error', message: error })
           throw new Error(error)
@@ -276,7 +242,10 @@ const Main: FC<IMainProps> = () => {
         })
         setConversationList(conversations as ConversationItem[])
 
-        if (isNotNewConversation) { setCurrConversationId(_conversationId, APP_ID, false) }
+        if (isNotNewConversation) {
+          setAnalysisInputs(readAnalysisInputs(currentConversation.inputs))
+          setCurrConversationId(_conversationId, APP_ID, false)
+        }
 
         setInited(true)
       }
@@ -300,18 +269,12 @@ const Main: FC<IMainProps> = () => {
   }
 
   const checkCanSend = () => {
-    if (currConversationId !== '-1') { return true }
-
-    if (!currInputs || !promptConfig?.prompt_variables) { return true }
-
-    let emptyRequiredInput = false
-    promptConfig.prompt_variables.forEach((item) => {
-      if (item.required && !currInputs[item.key])
-        emptyRequiredInput = true
-    })
-
-    if (emptyRequiredInput) {
-      logError(t('app.errorMessage.valueOfVarRequired'))
+    if (isResponding) {
+      notify({ type: 'info', message: t('app.errorMessage.waitForResponse') })
+      return false
+    }
+    if (!analysisInputs.faulty_code.trim() || !analysisInputs.error_message.trim()) {
+      logError('請先填寫程式碼和錯誤訊息。')
       return false
     }
     return true
@@ -374,7 +337,7 @@ const Main: FC<IMainProps> = () => {
     }
 
     const data: Record<string, any> = {
-      inputs: toServerInputs,
+      inputs: { ...toServerInputs, ...analysisInputs },
       query: message,
       conversation_id: isNewConversation ? null : currConversationId,
     }
@@ -459,22 +422,36 @@ const Main: FC<IMainProps> = () => {
         })
       },
       async onCompleted(hasError?: boolean) {
-        if (hasError) { return }
-
-        if (getConversationIdChangeBecauseOfNew()) {
-          const { data: allConversations }: any = await fetchConversations()
-          const newItem: any = await generationConversationName(allConversations[0].id)
-
-          const newAllConversations = produce(allConversations, (draft: any) => {
-            draft[0].name = newItem.name
-          })
-          setConversationList(newAllConversations as any)
+        if (hasError) {
+          setRespondingFalse()
+          return
         }
-        setConversationIdChangeBecauseOfNew(false)
-        resetNewConversationInputs()
-        setChatNotStarted()
-        setCurrConversationId(tempNewConversationId, APP_ID, true)
-        setRespondingFalse()
+
+        try {
+          if (isNewConversation && tempNewConversationId) {
+            setConversationIdChangeBecauseOfNew(true)
+            setCurrConversationId(tempNewConversationId, APP_ID)
+            const { data: allConversations } = await fetchConversations()
+            setConversationList(allConversations.map(item => item.id === tempNewConversationId
+              ? { ...item, inputs: data.inputs }
+              : item))
+            const newItem = await generationConversationName(tempNewConversationId)
+            setConversationList(list => list.map(item => item.id === tempNewConversationId
+              ? { ...item, name: newItem.name }
+              : item))
+          }
+          else if (!isNewConversation) {
+            setConversationList(list => list.map(item => item.id === currConversationId
+              ? { ...item, inputs: data.inputs }
+              : item))
+          }
+        }
+        catch {
+          logError('已收到回覆，但無法更新對話清單。')
+        }
+        finally {
+          setRespondingFalse()
+        }
       },
       onFile(file) {
         const lastThought = responseItem.agent_thoughts?.[responseItem.agent_thoughts?.length - 1]
@@ -524,6 +501,8 @@ const Main: FC<IMainProps> = () => {
         })
       },
       onMessageEnd: (messageEnd) => {
+        if (messageEnd.conversation_id) { tempNewConversationId = messageEnd.conversation_id }
+
         if (messageEnd.metadata?.annotation_reply) {
           responseItem.id = messageEnd.id
           responseItem.annotation = ({
@@ -569,7 +548,8 @@ const Main: FC<IMainProps> = () => {
         setRespondingFalse()
         // role back placeholder answer
         setChatList(produce(getChatList(), (draft) => {
-          draft.splice(draft.findIndex(item => item.id === placeholderAnswerId), 1)
+          const index = draft.findIndex(item => item.id === placeholderAnswerId)
+          if (index !== -1) { draft.splice(index, 1) }
         }))
       },
       onWorkflowStarted: ({ workflow_run_id, task_id }) => {
@@ -653,52 +633,33 @@ const Main: FC<IMainProps> = () => {
   if (!APP_ID || !APP_INFO || !promptConfig) { return <Loading type='app' /> }
 
   return (
-    <div className='bg-gray-100'>
+    <div className="flex h-dvh min-h-0 flex-col bg-gray-100">
       <Header
         title={APP_INFO.title}
         isMobile={isMobile}
         onShowSideBar={showSidebar}
         onCreateNewChat={() => handleConversationIdChange('-1')}
       />
-      <div className="flex rounded-t-2xl bg-white overflow-hidden">
-        {/* sidebar */}
-        {!isMobile && renderSidebar()}
-        {isMobile && isShowSidebar && (
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-2xl bg-white tablet:flex-row">
+        {isShowSidebar && (
           <div className='fixed inset-0 z-50' style={{ backgroundColor: 'rgba(35, 56, 118, 0.2)' }} onClick={hideSidebar} >
             <div className='inline-block' onClick={e => e.stopPropagation()}>
               {renderSidebar()}
             </div>
           </div>
         )}
-        {/* main */}
-        <div className='flex-grow flex flex-col h-[calc(100vh_-_3rem)] overflow-y-auto'>
-          <ConfigSence
-            conversationName={conversationName}
-            hasSetInputs={hasSetInputs}
-            isPublicVersion={isShowPrompt}
-            siteInfo={APP_INFO}
-            promptConfig={promptConfig}
-            onStartChat={handleStartChat}
-            canEditInputs={canEditInputs}
-            savedInputs={currInputs as Record<string, any>}
-            onInputsChange={setCurrInputs}
-          ></ConfigSence>
-
-          {
-            hasSetInputs && (
-              <div className='relative grow pc:w-[794px] max-w-full mobile:w-full pb-[180px] mx-auto mb-3.5' ref={chatListDomRef}>
-                <Chat
-                  chatList={chatList}
-                  onSend={handleSend}
-                  onFeedback={handleFeedback}
-                  isResponding={isResponding}
-                  checkCanSend={checkCanSend}
-                  visionConfig={visionConfig}
-                  fileConfig={fileConfig}
-                />
-              </div>)
-          }
-        </div>
+        <AnalysisPanel inputs={analysisInputs} onChange={setAnalysisInputs} />
+        <main className="min-h-0 min-w-0 flex-1">
+          <Chat
+            chatList={chatList}
+            onSend={handleSend}
+            onFeedback={handleFeedback}
+            isResponding={isResponding}
+            checkCanSend={checkCanSend}
+            visionConfig={visionConfig}
+            fileConfig={fileConfig}
+          />
+        </main>
       </div>
     </div>
   )

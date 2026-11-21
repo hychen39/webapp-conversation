@@ -19,14 +19,16 @@ const Header: FC<IHeaderProps> = ({
 }) => {
   return (
     <div className="shrink-0 flex items-center justify-between h-12 px-3 bg-gray-100">
-      {isMobile
+      {onShowSideBar
         ? (
-          <div
-            className='flex items-center justify-center h-8 w-8 cursor-pointer'
-            onClick={() => onShowSideBar?.()}
+          <button
+            type="button"
+            aria-label="開啟對話紀錄"
+            className="flex h-8 w-8 items-center justify-center"
+            onClick={onShowSideBar}
           >
             <Bars3Icon className="h-4 w-4 text-gray-500" />
-          </div>
+          </button>
         )
         : <div></div>}
       <div className='flex items-center space-x-2'>

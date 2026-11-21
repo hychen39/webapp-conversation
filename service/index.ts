@@ -1,6 +1,6 @@
 import type { IOnCompleted, IOnData, IOnError, IOnFile, IOnMessageEnd, IOnMessageReplace, IOnNodeFinished, IOnNodeStarted, IOnThought, IOnWorkflowFinished, IOnWorkflowStarted } from './base'
 import { get, post, ssePost } from './base'
-import type { Feedbacktype } from '@/types/app'
+import type { ConversationItem, Feedbacktype } from '@/types/app'
 
 export const sendChatMessage = async (
   body: Record<string, any>,
@@ -41,7 +41,10 @@ export const sendChatMessage = async (
 }
 
 export const fetchConversations = async () => {
-  return get('conversations', { params: { limit: 100, first_id: '' } })
+  return get('conversations', { params: { limit: 100, first_id: '' } }) as Promise<{
+    data: ConversationItem[]
+    error?: string
+  }>
 }
 
 export const fetchChatList = async (conversationId: string) => {
@@ -58,5 +61,5 @@ export const updateFeedback = async ({ url, body }: { url: string, body: Feedbac
 }
 
 export const generationConversationName = async (id: string) => {
-  return post(`conversations/${id}/name`, { body: { auto_generate: true } })
+  return post(`conversations/${id}/name`, { body: { auto_generate: true } }) as Promise<Pick<ConversationItem, 'name'>>
 }

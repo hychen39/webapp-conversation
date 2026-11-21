@@ -105,6 +105,7 @@ export interface IChatItem {
 
 export interface MessageEnd {
   id: string
+  conversation_id?: string
   metadata: {
     retriever_resources?: CitationItem[]
     annotation_reply: {
