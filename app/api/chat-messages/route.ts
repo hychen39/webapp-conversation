@@ -10,7 +10,12 @@ export async function POST(request: NextRequest) {
     conversation_id: conversationId,
     response_mode: responseMode,
   } = body
+  const participantCode = inputs?.participant_code
+  if (typeof participantCode !== 'string' || !participantCode.trim()) {
+    return Response.json({ code: 'invalid_param', message: '請先填寫受測代碼。' }, { status: 400 })
+  }
+
   const { user } = getInfo(request)
-  const res = await client.createChatMessage(inputs, query, user, responseMode, conversationId, files)
+  const res = await client.createChatMessage({ ...inputs, participant_code: participantCode.trim() }, query, user, responseMode, conversationId, files)
   return new Response(res.data as any)
 }

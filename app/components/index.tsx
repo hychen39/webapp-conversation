@@ -29,6 +29,7 @@ export interface IMainProps {
 }
 
 const readAnalysisInputs = (inputs: ConversationItem['inputs'] | undefined): AnalysisInputs => ({
+  participant_code: typeof inputs?.participant_code === 'string' ? inputs.participant_code : '',
   faulty_code: typeof inputs?.faulty_code === 'string' ? inputs.faulty_code : '',
   error_message: typeof inputs?.error_message === 'string' ? inputs.error_message : '',
 })
@@ -155,7 +156,12 @@ const Main: FC<IMainProps> = () => {
       hideSidebar()
       return
     }
-    if (id !== '-1') { setAnalysisInputs(readAnalysisInputs(conversationList.find(item => item.id === id)?.inputs)) }
+    if (id === '-1') {
+      setAnalysisInputs(inputs => ({ ...inputs, participant_code: '' }))
+    }
+    else {
+      setAnalysisInputs(readAnalysisInputs(conversationList.find(item => item.id === id)?.inputs))
+    }
     setConversationIdChangeBecauseOfNew(false)
     setChatList([])
     // trigger handleConversationSwitch
@@ -273,8 +279,13 @@ const Main: FC<IMainProps> = () => {
       notify({ type: 'info', message: t('app.errorMessage.waitForResponse') })
       return false
     }
-    if (!analysisInputs.faulty_code.trim() || !analysisInputs.error_message.trim()) {
-      logError('請先填寫程式碼和錯誤訊息。')
+    const missingFields = [
+      !analysisInputs.participant_code.trim() && '受測代碼',
+      !analysisInputs.faulty_code.trim() && '有錯誤的程式碼',
+      !analysisInputs.error_message.trim() && '錯誤訊息',
+    ].filter(Boolean)
+    if (missingFields.length) {
+      logError(`請先填寫${missingFields.join('、')}。`)
       return false
     }
     return true
@@ -337,7 +348,11 @@ const Main: FC<IMainProps> = () => {
     }
 
     const data: Record<string, any> = {
-      inputs: { ...toServerInputs, ...analysisInputs },
+      inputs: {
+        ...toServerInputs,
+        ...analysisInputs,
+        participant_code: analysisInputs.participant_code.trim(),
+      },
       query: message,
       conversation_id: isNewConversation ? null : currConversationId,
     }

@@ -48,8 +48,8 @@ git push origin main
 ## 3. 驗證部署
 
 1. 開啟 Production 網址，確認雙欄除錯介面能載入。
-2. 在左側填入一段 PL/SQL 程式碼與對應錯誤訊息，在聊天區送出問題。確認 Dify 回覆逐步顯示並完整結束。
-3. 在同一個對話中追問一次。若要核對請求，在瀏覽器開發者工具的 **Network** 查看 `/api/chat-messages`，確認追問帶有同一個 `conversation_id`，且 `inputs` 仍包含 `faulty_code` 和 `error_message`。
+2. 確認 Dify Chatflow 已發布，且 User Input 有必填的短文字變數 `participant_code`。在左側填入受測代碼、PL/SQL 程式碼及錯誤訊息，再送出問題。確認 Dify 回覆逐步顯示並完整結束。
+3. 在同一個對話中追問一次。在瀏覽器開發者工具的 **Network** 查看 `/api/chat-messages`，確認首輪和追問的 `inputs` 都包含 `participant_code`、`faulty_code` 和 `error_message`，且追問沿用首輪取得的 `conversation_id`。
 
 | 現象 | 檢查方式 |
 | --- | --- |
