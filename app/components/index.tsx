@@ -7,6 +7,7 @@ import { useBoolean, useGetState } from 'ahooks'
 import useConversation from '@/hooks/use-conversation'
 import type { AnalysisInputs } from '@/app/components/analysis-panel'
 import AnalysisPanel from '@/app/components/analysis-panel'
+import SplitPane from '@/app/components/base/split-pane'
 import Toast from '@/app/components/base/toast'
 import Sidebar from '@/app/components/sidebar'
 import Header from '@/app/components/header'
@@ -655,7 +656,7 @@ const Main: FC<IMainProps> = () => {
         onShowSideBar={showSidebar}
         onCreateNewChat={() => handleConversationIdChange('-1')}
       />
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-2xl bg-white tablet:flex-row">
+      <div className="min-h-0 flex-1 overflow-y-auto rounded-t-2xl bg-white">
         {isShowSidebar && (
           <div className='fixed inset-0 z-50' style={{ backgroundColor: 'rgba(35, 56, 118, 0.2)' }} onClick={hideSidebar} >
             <div className='inline-block' onClick={e => e.stopPropagation()}>
@@ -663,18 +664,27 @@ const Main: FC<IMainProps> = () => {
             </div>
           </div>
         )}
-        <AnalysisPanel inputs={analysisInputs} onChange={setAnalysisInputs} />
-        <main className="min-h-0 min-w-0 flex-1">
-          <Chat
-            chatList={chatList}
-            onSend={handleSend}
-            onFeedback={handleFeedback}
-            isResponding={isResponding}
-            checkCanSend={checkCanSend}
-            visionConfig={visionConfig}
-            fileConfig={fileConfig}
-          />
-        </main>
+        <SplitPane
+          direction="row"
+          label="調整左側除錯區寬度"
+          initialPercent={50}
+          minPercent={35}
+          maxPercent={65}
+          first={<AnalysisPanel inputs={analysisInputs} onChange={setAnalysisInputs} />}
+          second={(
+            <main className="h-[60dvh] min-h-64 pc:h-full pc:min-h-0">
+              <Chat
+                chatList={chatList}
+                onSend={handleSend}
+                onFeedback={handleFeedback}
+                isResponding={isResponding}
+                checkCanSend={checkCanSend}
+                visionConfig={visionConfig}
+                fileConfig={fileConfig}
+              />
+            </main>
+          )}
+        />
       </div>
     </div>
   )
