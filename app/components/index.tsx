@@ -1,6 +1,6 @@
 'use client'
 import type { FC } from 'react'
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import produce, { setAutoFreeze } from 'immer'
 import { useBoolean, useGetState } from 'ahooks'
@@ -49,6 +49,7 @@ const Main: FC<IMainProps> = () => {
   const [promptConfig, setPromptConfig] = useState<PromptConfig | null>(null)
   const [inited, setInited] = useState<boolean>(false)
   const [analysisInputs, setAnalysisInputs] = useState<AnalysisInputs>(() => readAnalysisInputs(null))
+  const analysisInputSession = useRef(0)
   const [isShowSidebar, { setTrue: showSidebar, setFalse: hideSidebar }] = useBoolean(false)
   const [visionConfig, setVisionConfig] = useState<VisionSettings | undefined>({
     enabled: false,
@@ -157,6 +158,7 @@ const Main: FC<IMainProps> = () => {
       hideSidebar()
       return
     }
+    analysisInputSession.current++
     if (id === '-1') {
       setAnalysisInputs(inputs => ({ ...inputs, participant_code: '' }))
     }
@@ -250,6 +252,7 @@ const Main: FC<IMainProps> = () => {
         setConversationList(conversations as ConversationItem[])
 
         if (isNotNewConversation) {
+          analysisInputSession.current++
           setAnalysisInputs(readAnalysisInputs(currentConversation.inputs))
           setCurrConversationId(_conversationId, APP_ID, false)
         }
@@ -670,7 +673,13 @@ const Main: FC<IMainProps> = () => {
           initialPercent={50}
           minPercent={35}
           maxPercent={65}
-          first={<AnalysisPanel inputs={analysisInputs} onChange={setAnalysisInputs} />}
+          first={(
+            <AnalysisPanel
+              inputs={analysisInputs}
+              inputSession={analysisInputSession}
+              onChange={(field, value) => setAnalysisInputs(inputs => ({ ...inputs, [field]: value }))}
+            />
+          )}
           second={(
             <main className="h-[60dvh] min-h-64 pc:h-full pc:min-h-0">
               <Chat
