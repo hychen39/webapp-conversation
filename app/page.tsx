@@ -1,15 +1,6 @@
-import type { FC } from 'react'
-import React from 'react'
-
-import type { IMainProps } from '@/app/components'
 import Main from '@/app/components'
+import packageInfo from '@/package.json'
 
-const App: FC<IMainProps> = ({
-  params,
-}: any) => {
-  return (
-    <Main params={params} />
-  )
+export default function App() {
+  return <Main version={packageInfo.version} />
 }
-
-export default React.memo(App)

@@ -25,8 +25,8 @@ import { APP_ID, APP_INFO, isShowPrompt, promptTemplate } from '@/config'
 import type { Annotation as AnnotationType } from '@/types/log'
 import { addFileInfos, sortAgentSorts } from '@/utils/tools'
 
-export interface IMainProps {
-  params: any
+interface IMainProps {
+  version: string
 }
 
 const readAnalysisInputs = (inputs: ConversationItem['inputs'] | undefined): AnalysisInputs => ({
@@ -35,7 +35,7 @@ const readAnalysisInputs = (inputs: ConversationItem['inputs'] | undefined): Ana
   error_message: typeof inputs?.error_message === 'string' ? inputs.error_message : '',
 })
 
-const Main: FC<IMainProps> = () => {
+const Main: FC<IMainProps> = ({ version }) => {
   const { t } = useTranslation()
   const media = useBreakpoints()
   const isMobile = media === MediaType.mobile
@@ -655,6 +655,7 @@ const Main: FC<IMainProps> = () => {
     <div className="flex h-dvh min-h-0 flex-col bg-gray-100">
       <Header
         title={APP_INFO.title}
+        version={version}
         isMobile={isMobile}
         onShowSideBar={showSidebar}
         onCreateNewChat={() => handleConversationIdChange('-1')}

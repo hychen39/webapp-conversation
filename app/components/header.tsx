@@ -7,12 +7,14 @@ import {
 import AppIcon from '@/app/components/base/app-icon'
 export interface IHeaderProps {
   title: string
+  version: string
   isMobile?: boolean
   onShowSideBar?: () => void
   onCreateNewChat?: () => void
 }
 const Header: FC<IHeaderProps> = ({
   title,
+  version,
   isMobile,
   onShowSideBar,
   onCreateNewChat,
@@ -34,6 +36,7 @@ const Header: FC<IHeaderProps> = ({
       <div className='flex items-center space-x-2'>
         <AppIcon size="small" />
         <div className=" text-sm text-gray-800 font-bold">{title}</div>
+        <span className="shrink-0 whitespace-nowrap text-xs font-medium text-gray-600">v{version}</span>
       </div>
       {isMobile
         ? (
